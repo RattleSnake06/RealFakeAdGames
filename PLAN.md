@@ -36,6 +36,30 @@ game's specific minigames, characters or look.
 - **Art pipeline:** inline SVG (`js/stick.js` for characters and creatures, `js/art.js` for menu cards) so
   everything scales sharply on every screen and needs no image files.
 
+## The Arcade (built) — the hub
+You walk through a dark arcade hall in first person and play each game at its own machine. The old game list is
+still there (Esc → GAME LIST) and takes over by itself when a device has no 3D graphics.
+
+- **The hall** (`js/arcade/arcade.js`): 18 × 21 m, a fibre-optic **star ceiling** (2,600 twinkling stars, a nebula, shooting
+  stars and constellations of the games), neon coves, black-light carpet, a dance floor that lights up and plays notes
+  under your feet, mirror ball, prize counter (wardrobe), jukebox (3 procedural songs), soda machine (20 s speed boost),
+  hall-of-fame board (your progress), fake-ad posters, exit doors (title screen).
+- **The machines** (`js/arcade/machines.js`), none of them alike, each playing a live demo on its screen:
+  - **Ore Rush:** a mine mouth in a crystal boulder, drill on the roof, ore conveyor, coin chute, TNT plunger, mine-cart seat.
+  - **Number Tower:** a five-world castle with glowing number windows, a drawbridge control deck and a dragon whose head follows you.
+  - **Pick One!:** a giant phone on a game-show stage, answers A and B under glass domes, a huge hand that can't decide.
+  - **Snack Bandit:** a classic upright cabinet with a stocked mini-fridge in its base and the raccoon climbing over the top.
+- **Toolkit** (`js/arcade/kit.js`): materials, mesh helpers, canvas/SVG textures, neon, 3D stick figures, mesh baking, bloom.
+- **Performance:** still parts are merged per material (about 300 draw calls in the widest view), demos refresh one screen at a
+  time, resolution steps down if the frame rate drops, and nothing renders while a game is running.
+- **Mouse:** uses pointer lock; where that is blocked (some embedded frames) the mouse still looks around and the screen edges turn you.
+
+**To add a machine:**
+1. List the game in `js/games/registry.js`.
+2. Add `ARCADE_MACHINES.<id>` in `js/arcade/machines.js` with `build()` (group, screen, solids, stand point, lights) and `attract()` (the demo).
+3. Move one of the empty `BAYS` into `PLACES` in `js/arcade/arcade.js`. Prompts, collisions, the hall-of-fame board and the
+   way in and out of the game all follow from that. Three bays are free; a crate marked "GAME No. 4" stands in the first.
+
 ## The 5 games
 | # | Name | The "ad" | Real gameplay | Core systems |
 |---|------|----------|---------------|--------------|
@@ -124,6 +148,15 @@ CLEARED (★) in the menu. Clearing all 5 unlocks a secret ending/credits.
   `js/games/pick/art.js`: 12 backgrounds (+ night), 13 threats, 48 items, Bo & Pip with 9 moods, 16 hazard
   effects (rain, snow, heat, wind, fire, flood, lava, darkness, falling rocks, quicksand, sinking, ice, web…).
 - **Debug:** `index.html?debug` exposes `PK` (e.g. `PK.d.unlocked = 50; PK.openLevel(44)`).
+
+## Bonus machine: Snack Bandit (built)
+An original maze chase, there for testing the arcade and for fun. It does not count toward the 5 trophies.
+- **Loop:** a raccoon burglar eats every crumb in a dark kitchen, then the fridge opens and you run for it.
+- **Robot vacuums** patrol at random and give chase when they see you down a corridor (red light, "!").
+- **Chili** makes you breathe fire for a few seconds: touching a vacuum flips it over. **Dash** (Space) has a short cooldown.
+  Cat flaps join the left and right sides; a bonus snack appears twice per room.
+- **5 rooms** with 2 to 4 vacuums, then faster "Night 2" rooms. Mazes are mirrored, generated from fixed seeds, fully connected and
+  without dead ends; a scripted test player clears every room.
 
 ## Milestones
 **M0 – Shell (DONE)**: animated title (logo, sunburst, a hopping stick-figure cast, "press any button"),

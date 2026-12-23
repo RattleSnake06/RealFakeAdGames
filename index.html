@@ -18,6 +18,9 @@
       <div class="cloud c1"></div><div class="cloud c2"></div><div class="cloud c3"></div><div class="cloud c4"></div>
     </div>
 
+    <!-- The 3D arcade is drawn in here (behind the title and arcade screens) -->
+    <div id="arcade-view"></div>
+
     <!-- ================= TITLE ================= -->
     <section id="screen-title" class="screen active" aria-label="Title screen">
       <button class="ad-chip" data-action="fake-close" aria-label="Close ad">Ad <span>ⓘ</span> <b>✕</b></button>
@@ -77,13 +80,31 @@
         <g class="hill-fig h4"><g data-fig='{"x": 886, "y": 154, "s": 0.56, "pose": "wave", "mood": "happy", "hat": "wizard", "scarf": "#8d5bff"}'></g></g>
         <g class="hill-fig h5"><g data-fig='{"x": 994, "y": 220, "s": 0.64, "pose": "cheer", "mood": "happy", "hat": "viking", "pack": "#27c46b"}'></g></g>
       </svg>
-      <span class="version">v0.2.0</span>
+      <span class="version">v0.3.0</span>
+    </section>
+
+    <!-- ================= ARCADE (first-person hub) ================= -->
+    <section id="screen-arcade" class="screen" aria-label="The arcade">
+      <div class="arc-top">
+        <span class="pill"><i class="coin"></i><b id="arc-coins">0</b></span>
+        <span class="pill"><i>🏆</i><b id="arc-trophies">0/5</b></span>
+        <button class="btn btn-sm b-white" data-action="arcade-pause" aria-label="Arcade menu">❚❚</button>
+      </div>
+      <i class="arc-cross" aria-hidden="true"></i>
+      <button id="arc-prompt" class="arc-prompt" data-action="arcade-use"><kbd class="arc-key">E</kbd><span><small id="arc-verb">PLAY</small><b id="arc-name">ORE RUSH</b></span><em id="arc-prog"></em></button>
+      <div id="arc-toast" class="arc-toast" role="status"></div>
+      <div id="arc-hint" class="arc-hint">
+        <span class="k-pc"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk</span><span class="k-pc"><kbd>MOUSE</kbd> look</span><span class="k-pc"><kbd>SHIFT</kbd> run</span><span class="k-pc"><kbd>E</kbd> use a machine</span><span class="k-pc"><kbd>ESC</kbd> menu</span>
+        <span class="k-touch">Left thumb walks</span><span class="k-touch">Right thumb looks</span>
+      </div>
+      <div id="arc-lock" class="arc-lock">CLICK TO LOOK WITH THE MOUSE</div>
+      <div id="arc-stick" class="arc-stick" aria-hidden="true"><i></i></div>
     </section>
 
     <!-- ================= MENU ================= -->
     <section id="screen-menu" class="screen" aria-label="Game select">
       <header class="topbar">
-        <button class="btn btn-sm b-white" data-action="back-title" aria-label="Back to title">◀</button>
+        <button class="btn btn-sm b-white" data-action="menu-back" aria-label="Back">◀</button>
         <div class="mini-logo"><span class="ml-real">REAL</span> <span class="ml-fake">FAKE AD</span> <span class="ml-games">GAMES!</span></div>
         <div class="pills">
           <span class="pill"><i class="coin"></i><b id="coin-count">0</b></span>
@@ -120,6 +141,7 @@
         <div class="panel-body">
           <label class="row"><span>🎵 Music</span><input type="range" id="set-music" min="0" max="100"></label>
           <label class="row"><span>🔊 Sound</span><input type="range" id="set-sfx" min="0" max="100"></label>
+          <label class="row"><span>🖱️ Mouse speed</span><input type="range" id="set-look" min="0" max="100"></label>
           <label class="row"><span>💥 Screen shake</span><input type="checkbox" id="set-shake" class="toggle"></label>
           <button class="btn btn-sm b-red" data-action="reset-progress">RESET PROGRESS</button>
           <button class="btn b-green" data-action="close-overlay">DONE</button>
@@ -150,13 +172,26 @@
       </div>
     </div>
 
+    <div id="overlay-arcade" class="overlay" role="dialog" aria-label="Arcade menu">
+      <div class="panel">
+        <div class="panel-head b-pink">THE ARCADE</div>
+        <div class="panel-body">
+          <button class="btn b-green" data-action="close-overlay">KEEP WALKING</button>
+          <button class="btn b-blue" data-action="game-list">GAME LIST</button>
+          <button class="btn b-purple" data-action="settings">OPTIONS</button>
+          <button class="btn b-teal" data-action="credits">CREDITS</button>
+          <button class="btn b-red" data-action="back-title">TITLE SCREEN</button>
+        </div>
+      </div>
+    </div>
+
     <div id="overlay-pause" class="overlay" role="dialog" aria-label="Paused">
       <div class="panel">
         <div class="panel-head b-orange">PAUSED</div>
         <div class="panel-body">
           <button class="btn b-green" data-action="close-overlay">RESUME</button>
           <button class="btn b-blue" data-action="restart">RESTART</button>
-          <button class="btn b-red" data-action="back-menu">QUIT TO MENU</button>
+          <button class="btn b-red" data-action="back-menu" id="quit-label">QUIT TO MENU</button>
         </div>
       </div>
     </div>
@@ -167,6 +202,7 @@
   <script src="js/games/registry.js"></script>
   <script src="js/stick.js"></script>
   <script src="js/art.js"></script>
+  <script src="js/games/bandit/art.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>

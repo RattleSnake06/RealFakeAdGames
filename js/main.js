@@ -5,7 +5,7 @@
   const $$ = (s) => [...document.querySelectorAll(s)];
 
   // ---------------- Save data ----------------
-  const defaults = () => ({ cleared: {}, levels: {}, coins: 0, games: {}, settings: { music: 70, sfx: 80, shake: true } });
+  const defaults = () => ({ cleared: {}, levels: {}, coins: 0, games: {}, settings: { music: 70, sfx: 80, shake: true, look: 50, song: 0 } });
   function load() {
     try {
       const raw = JSON.parse(localStorage.getItem(SAVE_KEY));
@@ -15,7 +15,9 @@
   }
   function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(state.save)); } catch {} }
 
-  const state = { screen: 'title', selected: 0, busy: false, save: load() };
+  const state = { screen: 'title', selected: 0, busy: false, from: 'menu', save: load() };
+  const mainGames = GAMES.filter((g) => !g.bonus); // the ones that count as trophies
+  const trophies = () => `${mainGames.filter((g) => state.save.cleared[g.id]).length}/${mainGames.length}`;
 
   // ---------------- UI sounds (Web Audio, no files) ----------------
   let ctx;
@@ -44,7 +46,8 @@
   // ---------------- Screens + wipe transition ----------------
   function show(name) {
     $$('.screen').forEach((s) => s.classList.toggle('active', s.id === 'screen-' + name));
-    state.screen = name;
+    state.screen = $('#app').dataset.screen = name;
+    if (name === 'arcade') arcadeHud();
     if (name === 'menu') { renderMenu(); select(state.selected, false); }
     if (name === 'title') $('#btn-start').focus({ preventScroll: true });
   }
@@ -89,18 +92,18 @@
       t.style.setProperty('--d', g.dark);
       t.innerHTML = `
         <span class="tile-thumb">${ART[g.id]}</span>
-        <span class="tile-text"><span class="tile-num">GAME ${i + 1}</span><span class="tile-name">${g.name}</span></span>
+        <span class="tile-text"><span class="tile-num">${g.bonus ? 'BONUS' : 'GAME ' + (i + 1)}</span><span class="tile-name">${g.name}</span></span>
         <span class="tile-badge ${done ? 'done' : ''}" title="${done ? 'Cleared' : 'Not cleared'}">${done ? '★' : '★'}</span>`;
       t.addEventListener('click', () => {
-        if (matchMedia('(hover: hover)').matches) { select(i, false); return play(); }
+        if (matchMedia('(hover: hover)').matches) { select(i, false); return actions.play(); }
         select(i); // touch: first tap previews, PLAY button starts
         $('.menu-main').scrollTo({ top: 0, behavior: 'smooth' });
       });
-      t.addEventListener('dblclick', play);
+      t.addEventListener('dblclick', () => actions.play());
       t.addEventListener('mouseenter', () => select(i, false));
       list.appendChild(t);
     });
-    $('#clear-count').textContent = `${Object.keys(state.save.cleared).length}/${GAMES.length}`;
+    $('#clear-count').textContent = trophies();
     $('#coin-count').textContent = state.save.coins.toLocaleString();
   }
 
@@ -117,7 +120,7 @@
         ${ART[g.id]}
       </div>
       <div class="feat-info">
-        <span class="feat-num">GAME ${state.selected + 1} · ${g.genre.toUpperCase()}</span>
+        <span class="feat-num">${g.bonus ? 'BONUS' : 'GAME ' + (state.selected + 1)} · ${g.genre.toUpperCase()}</span>
         <h3 class="feat-name">${g.name}</h3>
         <p class="feat-tag">${g.tagline}</p>
         <div class="feat-meta"><span class="stars">${starStr(g)}</span>
@@ -191,7 +194,8 @@
   function play() {
     const g = GAMES[state.selected];
     sfx.click();
-    go('game', () => mountGame(g));
+    $('#quit-label').textContent = state.from === 'arcade' ? 'BACK TO THE ARCADE' : 'QUIT TO MENU';
+    go('game', () => { arc?.stop(); mountGame(g); });
   }
   function mountPlaceholder(g) {
       $('#game-stage').innerHTML = `
@@ -206,12 +210,72 @@
         </div>`;
   }
 
+  // ---------------- The arcade (first-person hub, js/arcade/) ----------------
+  // Loads behind the title screen. If 3D graphics are unavailable the game list takes its place.
+  const ARCADE_SCRIPTS = ['js/vendor/three.min.js', 'js/games/pick/art.js', 'js/arcade/kit.js', 'js/arcade/machines.js', 'js/arcade/arcade.js'];
+  let arc = null, arcState = 'loading', wantStart = false, toastT, hintT;
+  const arcadeInfo = () => ({ games: GAMES.map((g) => ({ id: g.id, name: g.name, adHook: g.adHook, color: g.color, levels: g.levels, done: levelsDone(g), cleared: !!state.save.cleared[g.id] })) });
+  const arcadeHooks = {
+    info: arcadeInfo,
+    settings: () => state.save.settings,
+    onPlay(id) { state.selected = GAMES.findIndex((g) => g.id === id); state.from = 'arcade'; play(); },
+    onPause: () => { if (state.screen === 'arcade' && !overlayOpen() && !state.busy) actions['arcade-pause'](); },
+    onPrizes: () => { arc.pause(true); openOverlay('wardrobe'); sfx.click(); },
+    onExit: () => actions['back-title'](),
+    onSong(i) { state.save.settings.song = i; save(); },
+    onMoved() { if (!hintT) hintT = setTimeout(() => $('#arc-hint').classList.add('gone'), 5000); },
+    onLock(on, works) { $('#screen-arcade').classList.toggle('mouse-locked', on || !works); },
+    onLost() { arc = null; arcState = 'none'; $('#app').classList.remove('has-arcade'); if (state.screen === 'arcade') go('menu'); },
+    onTarget(t) {
+      const p = $('#arc-prompt'); p.classList.toggle('show', !!t); if (!t) return;
+      const g = t.game && GAMES.find((q) => q.id === t.id);
+      p.style.setProperty('--c', t.color); $('#arc-verb').textContent = t.verb; $('#arc-name').textContent = t.name;
+      $('#arc-prog').textContent = !g ? '' : state.save.cleared[g.id] ? '★ CLEARED' : levelsDone(g) ? `${levelsDone(g)}/${g.levels}` : 'NEW';
+    },
+    onToast(s) { const t = $('#arc-toast'); t.textContent = s; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 3200); },
+    onStick(x, y, dx, dy) { const s = $('#arc-stick'); s.classList.toggle('show', x != null); if (x != null) { s.style.left = x + 'px'; s.style.top = y + 'px'; s.firstElementChild.style.transform = `translate(${dx * 38}px, ${dy * 38}px)`; } },
+  };
+  function arcadeHud() { $('#arc-coins').textContent = (state.save.coins || 0).toLocaleString(); $('#arc-trophies').textContent = trophies(); }
+  function enterArcade() {
+    state.from = 'arcade'; arcadeHooks.onTarget(null); document.activeElement?.blur?.();
+    arc.refresh(arcadeInfo()); arc.enter(state.save.settings.song); show('arcade');
+  }
+  function openArcade() {
+    const ok = (() => { try { return !!(window.WebGL2RenderingContext && document.createElement('canvas').getContext('webgl2')); } catch { return false; } })();
+    (ok ? ARCADE_SCRIPTS.reduce((p, src) => p.then(() => loadScript(src)), Promise.resolve()) : Promise.reject(new Error('no WebGL')))
+      .then(() => window.ARCADE.create($('#arcade-view'), arcadeHooks))
+      .then((a) => {
+        arc = a; arcState = 'ready'; $('#app').classList.add('has-arcade');
+        if (/[?&]debug/.test(location.search)) window.ARC = a;
+        if (state.screen === 'title') { arc.title(); if (wantStart) { sfx.whoosh(); enterArcade(); } }
+      })
+      .catch((err) => { if (ok) console.error(err); arcState = 'none'; $('#arcade-view').innerHTML = ''; if (wantStart && state.screen === 'title') go('menu'); })
+      .finally(() => { $('#btn-start').textContent = 'PRESS ANY BUTTON'; wantStart = false; });
+  }
+
   // ---------------- Actions ----------------
   const actions = {
-    start: () => { sfx.click(); go('menu'); },
-    play,
-    'back-title': () => { sfx.back(); go('title'); },
-    'back-menu': () => { sfx.back(); go('menu', unmountGame); },
+    start: () => {
+      if (state.busy || state.screen !== 'title') return;
+      sfx.click();
+      if (arcState === 'ready') { sfx.whoosh(); return enterArcade(); }
+      if (arcState === 'loading') { wantStart = true; $('#btn-start').textContent = 'OPENING THE ARCADE…'; return; }
+      go('menu');
+    },
+    play: () => { state.from = 'menu'; play(); },
+    'back-title': () => { sfx.back(); go('title', () => arc?.title()); },
+    // leave the game list: into the arcade when there is one
+    'menu-back': () => { if (!arc) return actions['back-title'](); sfx.back(); go('arcade', enterArcade); },
+    // leave a game: back to where it was started
+    'back-menu': () => {
+      sfx.back();
+      if (!arc || state.from !== 'arcade') return go('menu', unmountGame);
+      const id = GAMES[state.selected].id;
+      go('arcade', () => { unmountGame(); arcadeHooks.onTarget(null); document.activeElement?.blur?.(); arc.refresh(arcadeInfo()); arc.leave(id, state.save.settings.song); });
+    },
+    'arcade-pause': () => { sfx.click(); arc?.pause(true); openOverlay('arcade'); },
+    'arcade-use': () => arc?.interact(),
+    'game-list': () => { sfx.click(); go('menu', () => arc?.stop()); },
     settings: () => { sfx.click(); openOverlay('settings'); },
     credits: () => { sfx.click(); openOverlay('credits'); },
     wardrobe: () => { sfx.click(); openOverlay('wardrobe'); },
@@ -221,6 +285,7 @@
       sfx.back(); closeOverlays();
       if (state.screen === 'menu') $$('.tile')[state.selected]?.focus({ preventScroll: true });
       if (state.screen === 'game') { document.activeElement?.blur?.(); current?.resume(); }
+      if (state.screen === 'arcade') { document.activeElement?.blur?.(); arc?.pause(false); }
     },
     'reset-progress': (btn) => {
       // Two taps instead of confirm(): embedded viewers block browser dialogs.
@@ -235,7 +300,7 @@
       const settings = state.save.settings;
       unmountGame();
       state.save = { ...defaults(), settings };
-      save(); renderMenu(); select(state.selected, false); renderFeatured();
+      save(); renderMenu(); select(state.selected, false); renderFeatured(); arcadeHud(); arc?.refresh(arcadeInfo());
     },
     'debug-clear': () => {
       const g = GAMES[state.selected];
@@ -269,9 +334,11 @@
     const k = e.key;
     if (state.busy) return;
     if (k === 'Escape') {
+      if (state.screen === 'arcade' && arc?.justUnlocked()) return; // this Esc already freed the mouse and opened the menu
       if (overlayOpen()) return actions['close-overlay']();
       if (state.screen === 'game') return actions.pause();
-      if (state.screen === 'menu') return actions['back-title']();
+      if (state.screen === 'arcade') return actions['arcade-pause']();
+      if (state.screen === 'menu') return actions['menu-back']();
       return;
     }
     if (overlayOpen()) return;
@@ -280,19 +347,24 @@
       const up = ['ArrowUp', 'w', 'W', 'ArrowLeft', 'a', 'A'], down = ['ArrowDown', 's', 'S', 'ArrowRight', 'd', 'D'];
       if (up.includes(k)) { e.preventDefault(); select(state.selected - 1); $$('.tile')[state.selected].focus({ preventScroll: false }); }
       if (down.includes(k)) { e.preventDefault(); select(state.selected + 1); $$('.tile')[state.selected].focus({ preventScroll: false }); }
-      if ((k === 'Enter' || k === ' ') && document.activeElement?.classList.contains('tile')) { e.preventDefault(); play(); }
+      if ((k === 'Enter' || k === ' ') && document.activeElement?.classList.contains('tile')) { e.preventDefault(); actions.play(); }
     }
   });
 
   // Pause the game when the tab is hidden; save when the page closes.
-  const autoPause = () => { if (state.screen === 'game' && current && !overlayOpen() && !state.busy) actions.pause(); };
+  const autoPause = () => {
+    if (overlayOpen() || state.busy) return;
+    if (state.screen === 'game' && current) actions.pause();
+    if (state.screen === 'arcade') actions['arcade-pause']();
+  };
   document.addEventListener('visibilitychange', () => document.hidden && autoPause());
   window.addEventListener('pagehide', () => save());
 
   // ---------------- Settings wiring ----------------
   const s = state.save.settings;
-  $('#set-music').value = s.music; $('#set-sfx').value = s.sfx; $('#set-shake').checked = s.shake;
-  $('#set-music').oninput = (e) => { s.music = +e.target.value; save(); };
+  $('#set-music').value = s.music; $('#set-sfx').value = s.sfx; $('#set-shake').checked = s.shake; $('#set-look').value = s.look;
+  $('#set-music').oninput = (e) => { s.music = +e.target.value; save(); arc?.volume(); };
+  $('#set-look').oninput = (e) => { s.look = +e.target.value; save(); };
   $('#set-sfx').oninput = (e) => { s.sfx = +e.target.value; save(); };
   $('#set-sfx').onchange = () => sfx.click();
   $('#set-shake').onchange = (e) => { s.shake = e.target.checked; save(); sfx.click(); };
@@ -301,4 +373,5 @@
   $$('[data-fig]').forEach((el) => { try { el.innerHTML = window.STICK.figure(JSON.parse(el.dataset.fig)); } catch (err) { console.error(err); } });
 
   show('title');
+  setTimeout(openArcade, 60); // let the title paint first
 })();
